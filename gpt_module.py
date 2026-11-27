@@ -50,11 +50,21 @@ class GPTModule:
         except (urllib.error.HTTPError,urllib.error.URLError,KeyError,json.JSONDecodeError) as exc: raise RuntimeError(f'GPT 요청 실패: {exc}') from exc
 
     async def assessment_consult(self, score, areas, wrong_questions):
-        system='''너는 AWS 기초 이해도 평가의 학습 컨설턴트다. 제공된 점수와 영역별 결과만 근거로 한국어 리포트를 JSON으로 작성하라. JSON 키는 level, summary, focus, next_step이며 focus는 3개 이내 문자열 배열이어야 한다. Terraform과 Kubernetes는 아직 배우기 전 단계이므로 현재 결과를 바탕으로 준비도를 설명하되 과장하지 마라. 정답을 다시 공개하거나 틀린 문항의 해설을 길게 제공하지 말고, 보완 학습 주제와 실습 순서를 제안하라.'''
+        system='''너는 AWS 기초 이해도 평가의 학습 컨설턴트다. 반드시 유효한 JSON만 출력하라. 마크다운 코드펜스, 머리말, 추가 설명을 절대 붙이지 마라.
+JSON 키는 level, summary, focus, next_step이다. focus와 next_step은 문자열 배열이며 각각 최대 3개다.
+제공된 점수와 통합 평가영역 결과만 근거로 판단하고, 점수에 없는 사실이나 학습자의 경험을 추측하지 마라.
+summary에는 전체 점수와 가장 중요한 보완 방향을 자연스러운 한국어로 작성하라. focus에는 낮은 점수의 통합영역을 우선순위 순으로 넣어라. next_step에는 Terraform·Kubernetes에 들어가기 전 수행할 구체적인 실습 순서를 넣어라.
+시험 정답, 특정 문항의 정답·해설, 원문 JSON을 출력하지 마라.'''
         prompt=json.dumps({'score':score,'areas':areas,'wrong_question_topics':wrong_questions},ensure_ascii=False)
         text=await self._text_request(system,prompt,500)
         try:
-            return json.dumps(json.loads(text),ensure_ascii=False)
+            cleaned=text.replace(chr(96) * 3 + "json","").replace(chr(96) * 3,"").strip()
+            start, end = cleaned.find("{"), cleaned.rfind("}")
+            data=json.loads(cleaned[start:end+1] if start >= 0 and end > start else cleaned)
+            data.setdefault("focus", []); data.setdefault("next_step", [])
+            if isinstance(data["focus"], str): data["focus"]=[data["focus"]]
+            if isinstance(data["next_step"], str): data["next_step"]=[data["next_step"]]
+            return json.dumps(data,ensure_ascii=False)
         except json.JSONDecodeError:
             return json.dumps({'level':'보완 학습이 필요합니다','summary':text[:700],'focus':[],'next_step':'VPC·EC2·IAM·SSM 순서로 기초 실습을 진행하세요.'},ensure_ascii=False)
 

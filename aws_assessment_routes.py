@@ -32,6 +32,14 @@ router = APIRouter(prefix=P, include_in_schema=False)
 templates = Jinja2Templates(directory=str(BASE / "templates"))
 gpt = GPTModule()
 
+REPORT_AREA_GROUPS = {
+    "AWS 구조·운영": {"AWS 기본 구조", "AZ·네트워크 설계", "운영 설계"},
+    "VPC·네트워크": {"VPC·네트워크"},
+    "컴퓨팅·스토리지": {"EC2", "EC2·스토리지"},
+    "보안·접근 제어": {"보안 그룹", "IAM·보안", "SSM"},
+    "DNS·데이터 서비스": {"DNS", "RDS", "Athena"},
+}
+
 
 @contextmanager
 def db():
@@ -118,7 +126,7 @@ def save_agent_run(token, question, agents):
 def area_scores(answers):
     result = {}
     for q in QUESTIONS:
-        area = q["area"]
+        area = next((name for name, members in REPORT_AREA_GROUPS.items() if q["area"] in members), q["area"])
         item = result.setdefault(area, {"correct": 0, "total": 0})
         item["total"] += 1
         if answers.get(str(q["id"])) == q["answer"]:
@@ -132,15 +140,15 @@ def fallback_report(score, areas):
     weak = sorted(areas.items(), key=lambda pair: pair[1]["percent"])
     if score >= 85:
         level = "기초 구조가 안정적입니다"
-        next_step = "Terraform으로 VPC·EC2·RDS를 코드로 옮기는 실습을 시작해도 좋습니다."
+        next_step = ["Terraform으로 VPC·EC2·RDS를 코드로 옮기는 실습을 시작해도 좋습니다."]
     elif score >= 65:
         level = "핵심 개념은 있으나 구성 시 확인이 필요합니다"
-        next_step = "네트워크와 운영 접근 경로를 작은 실습으로 반복한 뒤 Terraform으로 넘어가세요."
+        next_step = ["네트워크와 운영 접근 경로를 작은 실습으로 반복한 뒤 Terraform으로 넘어가세요."]
     else:
         level = "AWS 인프라 기초를 다시 다질 필요가 있습니다"
-        next_step = "VPC·AZ·라우팅·EC2·IAM·SSM 순서로 기초 실습을 먼저 진행하세요."
+        next_step = ["VPC·AZ·라우팅·EC2·IAM·SSM 순서로 기초 실습을 먼저 진행하세요."]
     focus = [f"{name} ({data['percent']}%)" for name, data in weak[:3]]
-    return json.dumps({"level": level, "summary": f"{score}% 정답률입니다. 우선 보완할 영역은 {', '.join(focus)}입니다.", "focus": focus, "next_step": next_step}, ensure_ascii=False)
+    return json.dumps({"level": level, "summary": f"{score}% 정답률입니다. 통합 평가영역 기준 우선 보완할 항목은 {', '.join(focus)}입니다.", "focus": focus, "next_step": next_step}, ensure_ascii=False)
 
 
 async def ai_report(score, areas, answers):
@@ -152,7 +160,9 @@ async def ai_report(score, areas, answers):
 
 def safe_json(value, default):
     try:
-        return json.loads(value)
+        text = str(value or "").strip().replace(chr(96) * 3 + "json", "").replace(chr(96) * 3, "").strip()
+        start, end = text.find("{"), text.rfind("}")
+        return json.loads(text[start:end + 1] if start >= 0 and end > start else text)
     except (TypeError, json.JSONDecodeError):
         return default
 
@@ -215,7 +225,10 @@ def report(request: Request, token: str):
         return RedirectResponse(P, status_code=303)
     if not (request.cookies.get("aws_assessment_token") == token or is_admin(request)):
         return Response("접근 권한이 없습니다.", status_code=403)
-    return page(request, "report.html", attempt=attempt, areas=safe_json(attempt["area_json"], {}), ai=safe_json(attempt["ai_report"], {}), questions=QUESTIONS, admin_view=is_admin(request))
+    answers = safe_json(attempt["answers_json"], {})
+    areas = area_scores(answers)
+    correct_count = sum(answers.get(str(q["id"])) == q["answer"] for q in QUESTIONS)
+    return page(request, "report.html", attempt=attempt, areas=areas, correct_count=correct_count, ai=safe_json(attempt["ai_report"], {}), questions=QUESTIONS, admin_view=is_admin(request))
 
 
 @router.get("/report/{token}/download")
