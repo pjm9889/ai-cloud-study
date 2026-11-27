@@ -5,3 +5,4 @@ gunicorn
 pydantic
 transformers
 pyyaml
+python-multipart
