@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/aws-assessment.css?v=1">
+<section class="aws-shell">
+  <div class="aws-quiz-head"><div><p class="aws-kicker">AWS FOUNDATION CHECK</p><h1>{{ name }}님의 이해도 평가</h1></div><span class="aws-count">{{ question_count }}문항</span></div>
+  <div class="aws-note">문항을 읽고 가장 적절한 답 하나를 선택하세요. 챗봇은 화면 오른쪽 아래에서 문항 안내와 번역만 지원합니다.</div>
+  <form method="post" action="/aws-assessment/submit">
+  {% for q in questions %}<article class="aws-question"><div class="aws-qmeta">문제 {{ q.id }} · {{ q.area }} · {{ q.title }}</div><p class="aws-scenario">{{ q.scenario }}</p><h2>{{ q.text }}</h2><div class="aws-choices">{% for choice in q.choices %}<label><input type="radio" name="q_{{ q.id }}" value="{{ loop.index0 }}" required><span>{{ "ABCD"[loop.index0] }}</span>{{ choice }}</label>{% endfor %}</div></article>{% endfor %}
+  <button class="aws-button aws-submit" type="submit">답안 제출하고 리포트 보기</button>
+  </form>
+</section>
+<button class="aws-chat-toggle" type="button" onclick="document.querySelector('.aws-chat').classList.toggle('open')">문항 안내</button>
+<aside class="aws-chat"><div class="aws-chat-head">시험 문항 안내<button type="button" onclick="this.closest('.aws-chat').classList.remove('open')">×</button></div><div class="aws-chat-log"><div class="aws-chat-bubble">총 문항 수, 문제 번호, 영어 번역을 물어보세요.<br>예: 문제 5번 연결해줘</div></div><form class="aws-chat-form"><input placeholder="문항에 대해 질문하세요"><button>전송</button></form></aside>
+<script>
+const chat=document.querySelector('.aws-chat'),log=document.querySelector('.aws-chat-log'),form=document.querySelector('.aws-chat-form');form.addEventListener('submit',async e=>{e.preventDefault();const input=form.querySelector('input'),message=input.value.trim();if(!message)return;log.insertAdjacentHTML('beforeend',`<div class="aws-chat-user">${message.replace(/[&<>]/g,'')}</div>`);input.value='';const r=await fetch('/aws-assessment/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message})});const data=await r.json();log.insertAdjacentHTML('beforeend',`<div class="aws-chat-bubble">${String(data.answer||'').replace(/\n/g,'<br>')}</div>`);log.scrollTop=log.scrollHeight});
+</script>
+{% endblock %}

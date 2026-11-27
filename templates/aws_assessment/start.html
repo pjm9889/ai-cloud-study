@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/aws-assessment.css?v=1">
+<section class="aws-shell aws-start">
+  <p class="aws-kicker">AWS FOUNDATION CHECK</p>
+  <h1>Terraform·Kubernetes 전<br>인프라 이해도 평가</h1>
+  <p class="aws-lead">리전·AZ·VPC·네트워크·EC2·SSM·DNS·RDS·Athena를 실제 운영 시나리오로 확인합니다.</p>
+  <div class="aws-start-grid">
+    <div class="aws-panel"><span class="aws-number">{{ question_count }}</span><span>시나리오형 문항</span></div>
+    <div class="aws-panel"><span class="aws-number">7</span><span>평가 영역</span></div>
+    <div class="aws-panel"><span class="aws-number">AI</span><span>보완 학습 리포트</span></div>
+  </div>
+  <div class="aws-note"><b>안내</b><br>시험 중 챗봇은 문항 수 확인, 특정 문제 보기, 선택지 연결, 영어 번역만 지원합니다. 정답·해설은 제공하지 않습니다.</div>
+  {% if error %}<p class="aws-error">{{ error }}</p>{% endif %}
+  <form class="aws-form" method="post" action="/aws-assessment/start">
+    <label>이름<input name="name" value="{{ name or '' }}" required placeholder="홍길동"></label>
+    <label>이메일 주소<input name="email" type="email" value="{{ email or '' }}" required placeholder="you@example.com"></label>
+    <button class="aws-button" type="submit">평가 시작하기</button>
+  </form>
+</section>
+{% endblock %}

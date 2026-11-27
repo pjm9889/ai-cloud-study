@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/aws-assessment.css?v=1">
+<section class="aws-shell aws-narrow"><p class="aws-kicker">INSTRUCTOR CONSOLE</p><h1>AWS 평가 관리자</h1>{% if error %}<p class="aws-error">{{ error }}</p>{% endif %}<form class="aws-form" method="post" action="/aws-assessment/admin/login"><label>관리자 비밀번호<input name="password" type="password" required autofocus></label><button class="aws-button" type="submit">로그인</button></form></section>
+{% endblock %}

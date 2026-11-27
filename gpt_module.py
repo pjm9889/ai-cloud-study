@@ -40,3 +40,43 @@ class GPTModule:
             return data['choices'][0]['message']['content'].strip()
         except (urllib.error.HTTPError,urllib.error.URLError,KeyError,json.JSONDecodeError) as exc: raise RuntimeError(f'GPT 요청 실패: {exc}') from exc
 
+    async def _text_request(self, system, prompt, max_tokens=700):
+        if not self.available: raise RuntimeError('OPENAI_API_KEY가 서버 .env에 설정되지 않았습니다.')
+        body=json.dumps({'model':self.model,'messages':[{'role':'system','content':system},{'role':'user','content':prompt}],'temperature':.2,'max_tokens':max_tokens}).encode()
+        req=urllib.request.Request(self.base_url,data=body,headers={'Authorization':f'Bearer {self.api_key}','Content-Type':'application/json'})
+        try:
+            with urllib.request.urlopen(req,timeout=45) as response: data=json.loads(response.read().decode())
+            return data['choices'][0]['message']['content'].strip()
+        except (urllib.error.HTTPError,urllib.error.URLError,KeyError,json.JSONDecodeError) as exc: raise RuntimeError(f'GPT 요청 실패: {exc}') from exc
+
+    async def assessment_consult(self, score, areas, wrong_questions):
+        system='''너는 AWS 기초 이해도 평가의 학습 컨설턴트다. 제공된 점수와 영역별 결과만 근거로 한국어 리포트를 JSON으로 작성하라. JSON 키는 level, summary, focus, next_step이며 focus는 3개 이내 문자열 배열이어야 한다. Terraform과 Kubernetes는 아직 배우기 전 단계이므로 현재 결과를 바탕으로 준비도를 설명하되 과장하지 마라. 정답을 다시 공개하거나 틀린 문항의 해설을 길게 제공하지 말고, 보완 학습 주제와 실습 순서를 제안하라.'''
+        prompt=json.dumps({'score':score,'areas':areas,'wrong_question_topics':wrong_questions},ensure_ascii=False)
+        text=await self._text_request(system,prompt,500)
+        try:
+            return json.dumps(json.loads(text),ensure_ascii=False)
+        except json.JSONDecodeError:
+            return json.dumps({'level':'보완 학습이 필요합니다','summary':text[:700],'focus':[],'next_step':'VPC·EC2·IAM·SSM 순서로 기초 실습을 진행하세요.'},ensure_ascii=False)
+
+    async def assessment_question_chat(self, message, questions):
+        system='''너는 AWS 이해도 평가 화면의 문항 안내 챗봇이다. 제공된 문제와 선택지만 사용하라. 총 문항 수, 특정 문항 보기, 선택지 연결, 영어 번역만 도와라. 정답, 해설, 정답 유추, 점수 예측, 학습 조언은 절대 제공하지 말고 정중히 거절하라. 번역 요청이면 문제 본문과 선택지만 영어로 번역하라. 결과는 한국어 또는 요청한 영어로 간결하게 답하라.'''
+        prompt=f'문항 데이터:\n{json.dumps(questions,ensure_ascii=False)}\n\n사용자 요청:\n{message}'
+        return await self._text_request(system,prompt,900)
+
+    async def assessment_admin_chat(self, message, report):
+        system='''너는 강사용 AWS 평가 리포트 분석 챗봇이다. 제공된 응시 결과와 영역별 점수만 근거로 답하라. 응시자에게 보낼 수 있는 보완 항목, 다음 실습, Terraform/Kubernetes 진입 준비도를 제안할 수 있다. 시험 정답 원문을 새로 만들어 공개하지 말고, 개인정보를 추측하지 마라. 모르는 내용은 모른다고 말하라. 한국어로 답하라.'''
+        prompt=f'응시 리포트:\n{json.dumps(report,ensure_ascii=False)}\n\n강사 질문:\n{message}'
+        return await self._text_request(system,prompt,900)
+
+    async def assessment_report_chat(self, message, report):
+        system='''너는 AWS 이해도 평가를 받은 학습자용 리포트 상담 챗봇이다. 제공된 본인 리포트만 근거로 보완 학습, 실습 순서, 용어 이해를 돕는다. 시험 정답, 특정 문항의 정답·해설, 점수 조작 방법은 절대 제공하지 않는다. 정답을 요구하면 거절하고 리포트의 취약 영역을 공부하는 방법으로 안내한다. Terraform/Kubernetes 이전 단계라는 맥락을 유지하고, 한국어로 친절하고 구체적으로 답하라.'''
+        prompt=f'학습자 리포트:\n{json.dumps(report,ensure_ascii=False)}\n\n학습자 질문:\n{message}'
+        return await self._text_request(system,prompt,800)
+
+    async def assessment_admin_multi_agent(self, message, report):
+        analysis = await self._text_request('''너는 AWS 평가 결과 분석 에이전트다. 제공된 리포트에서 강점, 취약 영역, 반복해서 보완할 개념을 구조적으로 정리하라. 시험 정답을 재현하지 말고 점수와 영역 결과만 근거로 하라.''', json.dumps({'report':report,'question':message},ensure_ascii=False), 650)
+        plan = await self._text_request('''너는 AWS 교육과정 설계 에이전트다. 분석 결과를 Terraform·Kubernetes 이전의 학습 순서로 바꾸고, 짧은 실습 과제를 제안하라. 초보자에게 실행 가능한 순서로 작성하라.''', json.dumps({'analysis':analysis,'report':report,'question':message},ensure_ascii=False), 650)
+        review = await self._text_request('''너는 교육 리포트 품질검수 에이전트다. 아래 분석과 학습 계획에서 근거 없는 주장, 개인정보 노출, 시험 정답 노출, 너무 어려운 순서를 찾아 수정 의견을 작성하라.''', json.dumps({'analysis':analysis,'plan':plan},ensure_ascii=False), 500)
+        final = await self._text_request('''너는 강사용 AWS 리포트 종합 에이전트다. 분석 에이전트·교육과정 에이전트·품질검수 에이전트의 결과를 합쳐 강사가 바로 사용할 수 있는 한국어 답변을 작성하라. 1) 판단 2) 보완 항목 3) 추천 실습 4) 다음 평가 시점 순서로 간결하게 작성하고, 시험 정답은 쓰지 마라.''', json.dumps({'question':message,'analysis':analysis,'plan':plan,'review':review},ensure_ascii=False), 900)
+        return final, {'analysis':analysis,'plan':plan,'review':review}
+

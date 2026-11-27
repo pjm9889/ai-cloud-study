@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/aws-assessment.css?v=1">
+<section class="aws-shell">
+  <div class="aws-report-head"><div><p class="aws-kicker">AWS FOUNDATION REPORT</p><h1>{{ attempt.name }}님의 평가 리포트</h1><p class="aws-muted">{{ attempt.created_at }} · {{ question_count }}문항</p></div><div class="aws-score">{{ attempt.score }}<small>%</small></div></div>
+  <div class="aws-report-grid"><section class="aws-panel"><h2>AI 컨설팅 요약</h2><p class="aws-level">{{ ai.level or '분석 결과' }}</p><p>{{ ai.summary or '영역별 결과를 확인하세요.' }}</p><h3>추천 다음 단계</h3><p>{{ ai.next_step or 'VPC·EC2·IAM·SSM 순서로 보완하세요.' }}</p></section><section class="aws-panel"><h2>영역별 결과</h2>{% for name,data in areas.items() %}<div class="aws-area"><div><b>{{ name }}</b><span>{{ data.correct }}/{{ data.total }} · {{ data.percent }}%</span></div><div class="aws-bar"><i style="width:{{ data.percent }}%"></i></div></div>{% endfor %}</section></div>
+  <div class="aws-actions"><a class="aws-button" href="/aws-assessment/report/{{ attempt.token }}/download">리포트 다운로드</a><a class="aws-link" href="/aws-assessment">새 평가 시작</a></div>
+  <section class="aws-panel aws-user-chat"><h2>리포트 질문</h2><p class="aws-muted">점수와 영역별 결과를 바탕으로 보완 학습을 질문할 수 있습니다.</p><div class="aws-chat-log"><div class="aws-chat-bubble">어떤 영역을 먼저 보완해야 하나요?</div></div><form class="aws-chat-form" data-endpoint="/aws-assessment/api/report-chat"><input placeholder="리포트에 대해 질문하세요"><button>전송</button></form></section>
+  {% if admin_view %}<section class="aws-panel aws-admin-chat"><h2>강사용 멀티에이전트 분석</h2><p class="aws-muted">분석 에이전트, 교육과정 추천 에이전트, 품질검수 에이전트가 순서대로 리포트를 검토합니다. 질문과 중간 분석 결과는 저장됩니다.</p><div class="aws-chat-log"><div class="aws-chat-bubble">이 응시자에게 어떤 보완 실습을 먼저 배정할까요?</div></div><form class="aws-chat-form" data-endpoint="/aws-assessment/api/admin-chat"><input placeholder="강사용 분석 질문"><button>전송</button></form></section>{% endif %}
+</section>
+<script>
+document.querySelectorAll('.aws-chat-form').forEach(form=>form.addEventListener('submit',async e=>{e.preventDefault();const input=form.querySelector('input'),message=input.value.trim(),panel=form.closest('.aws-panel');if(!message)return;const log=panel.querySelector('.aws-chat-log');log.insertAdjacentHTML('beforeend',`<div class="aws-chat-user">${message.replace(/[&<>]/g,'')}</div>`);input.value='';const payload={message};{% if admin_view %}payload.token='{{ attempt.token }}';{% endif %}const r=await fetch(form.dataset.endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();log.insertAdjacentHTML('beforeend',`<div class="aws-chat-bubble">${String(data.answer||'').replace(/\n/g,'<br>')}</div>`);log.scrollTop=log.scrollHeight}));
+</script>
+{% endblock %}

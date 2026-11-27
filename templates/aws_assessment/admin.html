@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/aws-assessment.css?v=1">
+<section class="aws-shell"><div class="aws-quiz-head"><div><p class="aws-kicker">INSTRUCTOR CONSOLE</p><h1>AWS 평가 응시 현황</h1></div><a class="aws-link" href="/aws-assessment/admin/logout">로그아웃</a></div><div class="aws-actions"><a class="aws-button" href="/aws-assessment/admin/export.csv">전체 결과 CSV</a></div><div class="aws-table-wrap"><table class="aws-table"><thead><tr><th>이름</th><th>이메일</th><th>점수</th><th>응시 시각</th><th>리포트</th></tr></thead><tbody>{% for row in attempts %}<tr><td>{{ row.name }}</td><td>{{ row.email }}</td><td><b>{{ row.score }}%</b></td><td>{{ row.created_at }}</td><td><a href="/aws-assessment/report/{{ row.token }}">리포트·챗봇</a></td></tr>{% else %}<tr><td colspan="5">아직 응시 결과가 없습니다.</td></tr>{% endfor %}</tbody></table></div><p class="aws-muted">리포트 화면에서 응시자별 결과를 바탕으로 AI 컨설팅 질문을 할 수 있습니다. 질문과 답변은 서버에 저장됩니다.</p></section>
+{% endblock %}
