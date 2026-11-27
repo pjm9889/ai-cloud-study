@@ -170,6 +170,20 @@ def safe_json(value, default):
         return default
 
 
+def normalize_ai_report(value):
+    ai = safe_json(value, {})
+    if not isinstance(ai, dict):
+        return {}
+    nested = ai.get("summary")
+    if isinstance(nested, str) and nested.lstrip().startswith("{"):
+        parsed = safe_json(nested, {})
+        if isinstance(parsed, dict) and parsed.get("summary"):
+            ai = parsed
+    if isinstance(ai.get("focus"), str): ai["focus"] = [ai["focus"]]
+    if isinstance(ai.get("next_step"), str): ai["next_step"] = [ai["next_step"]]
+    return ai
+
+
 @router.get("")
 @router.get("/")
 def assessment_start(request: Request):
@@ -231,9 +245,7 @@ def report(request: Request, token: str):
     answers = safe_json(attempt["answers_json"], {})
     areas = area_scores(answers)
     correct_count = sum(answers.get(str(q["id"])) == q["answer"] for q in QUESTIONS)
-    ai = safe_json(attempt["ai_report"], {})
-    if isinstance(ai.get("focus"), str): ai["focus"] = [ai["focus"]]
-    if isinstance(ai.get("next_step"), str): ai["next_step"] = [ai["next_step"]]
+    ai = normalize_ai_report(attempt["ai_report"])
     return page(request, "report.html", attempt=attempt, areas=areas, correct_count=correct_count, ai=ai, questions=QUESTIONS, admin_view=is_admin(request))
 
 
@@ -243,7 +255,7 @@ def report_download(request: Request, token: str):
     if not attempt or not (request.cookies.get("aws_assessment_token") == token or is_admin(request)):
         return Response("접근 권한이 없습니다.", status_code=403)
     areas = area_scores(safe_json(attempt["answers_json"], {}))
-    ai = safe_json(attempt["ai_report"], {})
+    ai = normalize_ai_report(attempt["ai_report"])
     lines = ["<!doctype html><html lang='ko'><meta charset='utf-8'><title>AWS 이해도 평가 리포트</title><body>", f"<h1>AWS 이해도 평가 리포트</h1><p>응시자: {attempt['name']} · 점수: {attempt['score']}%</p>", "<h2>영역별 결과</h2><ul>"]
     lines += [f"<li>{name}: {data['correct']}/{data['total']} ({data['percent']}%)</li>" for name, data in areas.items()]
     lines += ["</ul><h2>AI 컨설팅</h2>", f"<p>{ai.get('summary','')}</p><p>{ai.get('next_step','')}</p>", "</body></html>"]
