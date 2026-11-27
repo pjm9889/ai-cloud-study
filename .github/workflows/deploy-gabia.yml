@@ -52,6 +52,26 @@ jobs:
             -o PubkeyAuthentication=no \
             -p "$GABIA_PORT" "$GABIA_USERNAME@$GABIA_HOST" \
             "mkdir -p -- '$GABIA_TARGET_DIR' && cd '$GABIA_TARGET_DIR' && curl -fsSL 'https://github.com/pjm9889/ai-cloud-study/archive/refs/heads/main.zip' -o /tmp/ai-cloud-study-main.zip && python3 -c 'import os,pathlib,zipfile; p=\"/tmp/ai-cloud-study-main.zip\"; z=zipfile.ZipFile(p); prefix=z.namelist()[0].split(\"/\",1)[0]+\"/\"; wanted=(\"main.py\",\"gpt_module.py\",\"aws_assessment_routes.py\",\"aws_assessment_questions.py\",\"aws_assessment/\",\"requirements.txt\",\"checklist_routes.py\",\"templates/home.html\",\"templates/checklist/\",\"templates/aws_assessment/\",\"static/css/checklist.css\",\"static/css/aws-assessment.css\",\"data/checklist_items.yaml\",\"lecture_materials/index.html\",\"lecture_materials/part-a.html\",\"lecture_materials/part-b.html\",\"lecture_materials/job-search.html\",\"lecture_materials/B1/\",\"lecture_materials/B2/\",\"lecture_materials/B3/\",\"lecture_materials/B4/\"); [pathlib.Path(w).unlink() for w in (\"lecture_materials/B1\",\"lecture_materials/B2\",\"lecture_materials/B3\",\"lecture_materials/B4\") if pathlib.Path(w).is_file()]; [(pathlib.Path(r:=n[len(prefix):]).parent.mkdir(parents=True,exist_ok=True), pathlib.Path(r).write_bytes(z.read(n))) for n in z.namelist() if n.startswith(prefix) and not n.endswith(\"/\") and any(n[len(prefix):]==w or n[len(prefix):].startswith(w) for w in wanted)]; z.close(); os.remove(p)'"
+      - name: Provision OpenAI key to Gabia environment
+        shell: bash
+        env:
+          SSHPASS: ${{ secrets.GABIA_PASSWORD }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GABIA_HOST: ${{ secrets.GABIA_HOST }}
+          GABIA_USERNAME: ${{ secrets.GABIA_USERNAME }}
+          GABIA_PORT: ${{ secrets.GABIA_PORT || 22 }}
+          GABIA_TARGET_DIR: ${{ secrets.GABIA_TARGET_DIR || '.' }}
+        run: |
+          set -euo pipefail
+          if [ -n "${OPENAI_API_KEY:-}" ]; then
+            printf '%s' "$OPENAI_API_KEY" | sshpass -e ssh \
+              -o StrictHostKeyChecking=no \
+              -o HostKeyAlgorithms=+ssh-rsa \
+              -o PubkeyAuthentication=no \
+              -p "$GABIA_PORT" "$GABIA_USERNAME@$GABIA_HOST" \
+              "cd '$GABIA_TARGET_DIR'; python3 -c 'import pathlib,sys; p=pathlib.Path(\".env\"); key=sys.stdin.read().strip(); lines=p.read_text(encoding=\"utf-8\").splitlines() if p.exists() else []; lines=[line for line in lines if not line.startswith(\"OPENAI_API_KEY=\")]; lines.append(\"OPENAI_API_KEY=\"+key); p.write_text(\"\\n\".join(lines)+\"\\n\",encoding=\"utf-8\")'"
+          fi
+
       - name: Restart FastAPI application
         shell: bash
         env:
