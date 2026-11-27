@@ -181,6 +181,7 @@ async def assessment_start_post(request: Request):
 @router.get("/quiz")
 def quiz(request: Request):
     token = request.cookies.get("aws_assessment_token")
+    answered_ids = {str(value).replace("q_", "") for value in payload.get("answered_ids", [])}
     attempt = get_attempt(token) if token else None
     if not attempt:
         return RedirectResponse(P, status_code=303)
@@ -283,35 +284,44 @@ async def chat(request: Request):
     if not message:
         return JSONResponse({"answer": "문항 번호, 전체 문항 수, 영어 번역 등을 질문해 주세요."})
     token = request.cookies.get("aws_assessment_token")
-    lowered = message.lower()
-    if any(word in lowered for word in ["정답", "해설", "몇 번이 맞", "맞는 답", "점수 예측"]):
-        answer = "시험 답안이나 해설은 제공하지 않습니다. 문항 확인, 선택지 연결, 영어 번역만 도와드릴 수 있습니다."
+    if not gpt.available:
+        answer = "문항 안내 AI가 현재 연결되지 않았습니다. 잠시 후 다시 시도해 주세요."
+        save_chat(token, "user", message, answer)
+        return JSONResponse({"answer": answer}, status_code=503)
+    try:
+        intent = await gpt.assessment_question_intent(message, QUESTIONS)
+    except Exception:
+        answer = "문항 안내 AI가 요청을 분류하지 못했습니다. 문항 번호나 주제를 조금 더 구체적으로 입력해 주세요."
         save_chat(token, "user", message, answer)
         return JSONResponse({"answer": answer})
-    if re.search(r"몇\s*문제|총\s*문항|문항\s*수|how many", lowered):
+    kind = str(intent.get("intent", "unknown"))
+    ids = []
+    for value in intent.get("question_ids", []):
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            continue
+        if any(q["id"] == number for q in QUESTIONS) and number not in ids:
+            ids.append(number)
+    if kind == "count":
         answer = f"현재 AWS 이해도 평가에는 총 {len(QUESTIONS)}문제가 있습니다."
-        save_chat(token, "user", message, answer)
-        return JSONResponse({"answer": answer})
-    m = re.search(r"(?:문제|문항)\s*(\d+)", message)
-    if m:
-        number = int(m.group(1)); q = next((item for item in QUESTIONS if item["id"] == number), None)
-        if q:
-            text = f"문제 {number} · {q['title']}\n\n{q['scenario']}\n{q['text']}\n\n" + "\n".join(f"{chr(65+i)}. {choice}" for i, choice in enumerate(q["choices"]))
-            save_chat(token, "user", message, text)
-            return JSONResponse({"answer": text})
-        answer = f"문제 번호는 1번부터 {len(QUESTIONS)}번까지입니다."
-        save_chat(token, "user", message, answer)
-        return JSONResponse({"answer": answer})
-    if any(word in lowered for word in ["영어", "번역", "translate", "english"]):
-        public = [{"id": q["id"], "title": q["title"], "scenario": q["scenario"], "text": q["text"], "choices": q["choices"]} for q in QUESTIONS]
-        if gpt.available:
+    elif kind == "unanswered":
+        answered_count = len({value for value in answered_ids if value.isdigit() and 1 <= int(value) <= len(QUESTIONS)})
+        answer = f"현재 체크한 문항은 {answered_count}개이고, 아직 체크하지 않은 문항은 {len(QUESTIONS) - answered_count}개입니다."
+    elif kind == "refuse":
+        answer = "시험 답안이나 해설은 제공하지 않습니다. 문항 확인, 선택지 연결, 영어 번역만 도와드릴 수 있습니다."
+    elif kind in {"show", "translate"} and ids:
+        selected = [q for q in QUESTIONS if q["id"] in ids]
+        if kind == "translate":
+            public = [{"id": q["id"], "title": q["title"], "scenario": q["scenario"], "text": q["text"], "choices": q["choices"]} for q in selected]
             answer = await gpt.assessment_question_chat(message, public)
-            save_chat(token, "user", message, answer)
-            return JSONResponse({"answer": answer})
-        answer = "영어 번역 AI 기능은 현재 API 키가 설정된 서버에서만 사용할 수 있습니다. 문항 번호를 함께 입력해 주세요. 예: 문제 5번 영어로 번역해줘"
-        save_chat(token, "user", message, answer)
-        return JSONResponse({"answer": answer})
-    answer = "문항 수 확인, 특정 문항 보기, 선택지 연결, 영어 번역을 도와드릴 수 있습니다. 예: ‘문제 5번 연결해줘’"
+        else:
+            blocks = []
+            for q in selected:
+                blocks.append(f"문제 {q['id']} · {q['title']}\n\n{q['scenario']}\n{q['text']}\n\n" + "\n".join(f"{chr(65+i)}. {choice}" for i, choice in enumerate(q["choices"])))
+            answer = "\n\n".join(blocks)
+    else:
+        answer = "문항 수, 특정 번호, 주제별 문항, 영어 번역을 도와드릴 수 있습니다. 예: ‘VPC 관련 문제 1, 2, 3 알려줘’"
     save_chat(token, "user", message, answer)
     return JSONResponse({"answer": answer})
 

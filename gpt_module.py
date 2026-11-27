@@ -63,6 +63,22 @@ class GPTModule:
         prompt=f'문항 데이터:\n{json.dumps(questions,ensure_ascii=False)}\n\n사용자 요청:\n{message}'
         return await self._text_request(system,prompt,900)
 
+    async def assessment_question_intent(self, message, questions):
+        system='''너는 AWS 이해도 평가의 문항 안내 요청을 분류하는 라우터다.
+정답이나 해설을 생성하지 말고, 사용자의 요청을 아래 JSON 하나로만 분류하라.
+허용 intent: count(전체 문항 수), unanswered(현재 체크하지 않은 문항 수), show(특정 문항 또는 주제별 문항 보기), translate(특정 문항 번역), refuse(정답·해설·점수·학습조언 요청), unknown.
+question_ids에는 요청에 해당하는 문항 번호만 넣어라. 주제 요청이면 제공된 area/title/text를 근거로 관련 문항을 최대 8개까지 고른다.
+문항 번호가 한국어로 '문제 1,2,3', '첫째부터 셋째'처럼 표현되어도 숫자로 변환한다.
+반드시 유효한 JSON만 출력하라. 예: {"intent":"show","question_ids":[1,2,3]}'''
+        catalog=[{'id':q['id'],'area':q['area'],'title':q['title'],'text':q['text']} for q in questions]
+        prompt=f'문항 목록:\n{json.dumps(catalog,ensure_ascii=False)}\n\n사용자 요청:\n{message}'
+        text=await self._text_request(system,prompt,350)
+        try:
+            start=text.find('{'); end=text.rfind('}')
+            return json.loads(text[start:end+1]) if start >= 0 and end > start else {'intent':'unknown','question_ids':[]}
+        except (json.JSONDecodeError, TypeError):
+            return {'intent':'unknown','question_ids':[]}
+
     async def assessment_admin_chat(self, message, report):
         system='''너는 강사용 AWS 평가 리포트 분석 챗봇이다. 제공된 응시 결과와 영역별 점수만 근거로 답하라. 응시자에게 보낼 수 있는 보완 항목, 다음 실습, Terraform/Kubernetes 진입 준비도를 제안할 수 있다. 시험 정답 원문을 새로 만들어 공개하지 말고, 개인정보를 추측하지 마라. 모르는 내용은 모른다고 말하라. 한국어로 답하라.'''
         prompt=f'응시 리포트:\n{json.dumps(report,ensure_ascii=False)}\n\n강사 질문:\n{message}'
