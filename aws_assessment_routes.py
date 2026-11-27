@@ -246,7 +246,20 @@ def report(request: Request, token: str):
     areas = area_scores(answers)
     correct_count = sum(answers.get(str(q["id"])) == q["answer"] for q in QUESTIONS)
     ai = normalize_ai_report(attempt["ai_report"])
-    return page(request, "report.html", attempt=attempt, areas=areas, correct_count=correct_count, ai=ai, questions=QUESTIONS, admin_view=is_admin(request))
+    review = []
+    for q in QUESTIONS:
+        selected = answers.get(str(q["id"]))
+        review.append({
+            **q,
+            "selected": selected,
+            "is_correct": selected == q["answer"],
+            "selected_text": q["choices"][selected] if isinstance(selected, int) and 0 <= selected < len(q["choices"]) else "응답하지 않음",
+            "answer_text": q["choices"][q["answer"]],
+        })
+    ranked_areas = sorted(areas.items(), key=lambda pair: pair[1]["percent"], reverse=True)
+    return page(request, "report.html", attempt=attempt, areas=areas, ranked_areas=ranked_areas,
+                correct_count=correct_count, review=review, ai=ai, questions=QUESTIONS,
+                admin_view=is_admin(request))
 
 
 @router.get("/report/{token}/download")
