@@ -181,7 +181,6 @@ async def assessment_start_post(request: Request):
 @router.get("/quiz")
 def quiz(request: Request):
     token = request.cookies.get("aws_assessment_token")
-    answered_ids = {str(value).replace("q_", "") for value in payload.get("answered_ids", [])}
     attempt = get_attempt(token) if token else None
     if not attempt:
         return RedirectResponse(P, status_code=303)
@@ -284,6 +283,7 @@ async def chat(request: Request):
     if not message:
         return JSONResponse({"answer": "문항 번호, 전체 문항 수, 영어 번역 등을 질문해 주세요."})
     token = request.cookies.get("aws_assessment_token")
+    answered_ids = {str(value).replace("q_", "") for value in payload.get("answered_ids", [])}
     if not gpt.available:
         answer = "문항 안내 AI가 현재 연결되지 않았습니다. 잠시 후 다시 시도해 주세요."
         save_chat(token, "user", message, answer)
