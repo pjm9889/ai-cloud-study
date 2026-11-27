@@ -162,7 +162,10 @@ def safe_json(value, default):
     try:
         text = str(value or "").strip().replace(chr(96) * 3 + "json", "").replace(chr(96) * 3, "").strip()
         start, end = text.find("{"), text.rfind("}")
-        return json.loads(text[start:end + 1] if start >= 0 and end > start else text)
+        parsed = json.loads(text[start:end + 1] if start >= 0 and end > start else text)
+        if isinstance(parsed, str):
+            parsed = json.loads(parsed)
+        return parsed if isinstance(parsed, (dict, list)) else default
     except (TypeError, json.JSONDecodeError):
         return default
 
@@ -228,7 +231,10 @@ def report(request: Request, token: str):
     answers = safe_json(attempt["answers_json"], {})
     areas = area_scores(answers)
     correct_count = sum(answers.get(str(q["id"])) == q["answer"] for q in QUESTIONS)
-    return page(request, "report.html", attempt=attempt, areas=areas, correct_count=correct_count, ai=safe_json(attempt["ai_report"], {}), questions=QUESTIONS, admin_view=is_admin(request))
+    ai = safe_json(attempt["ai_report"], {})
+    if isinstance(ai.get("focus"), str): ai["focus"] = [ai["focus"]]
+    if isinstance(ai.get("next_step"), str): ai["next_step"] = [ai["next_step"]]
+    return page(request, "report.html", attempt=attempt, areas=areas, correct_count=correct_count, ai=ai, questions=QUESTIONS, admin_view=is_admin(request))
 
 
 @router.get("/report/{token}/download")
@@ -236,7 +242,7 @@ def report_download(request: Request, token: str):
     attempt = get_attempt(token)
     if not attempt or not (request.cookies.get("aws_assessment_token") == token or is_admin(request)):
         return Response("접근 권한이 없습니다.", status_code=403)
-    areas = safe_json(attempt["area_json"], {})
+    areas = area_scores(safe_json(attempt["answers_json"], {}))
     ai = safe_json(attempt["ai_report"], {})
     lines = ["<!doctype html><html lang='ko'><meta charset='utf-8'><title>AWS 이해도 평가 리포트</title><body>", f"<h1>AWS 이해도 평가 리포트</h1><p>응시자: {attempt['name']} · 점수: {attempt['score']}%</p>", "<h2>영역별 결과</h2><ul>"]
     lines += [f"<li>{name}: {data['correct']}/{data['total']} ({data['percent']}%)</li>" for name, data in areas.items()]
