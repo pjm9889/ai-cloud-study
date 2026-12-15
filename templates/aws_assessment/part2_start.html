@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/aws-assessment.css?v=2">
+<section class="aws-shell aws-narrow">
+  <p class="aws-kicker">AWS FOUNDATION ASSESSMENT · PART 2</p>
+  <h1>Part 2<br>배포·운영 이해도 평가</h1>
+  <p class="aws-lead">Notion의 Part 2 실습인 Docker·ECR·EC2·SSM, GitHub Actions 자동 배포, Cron·S3 데이터 동기화에 대한 이해도를 확인합니다.</p>
+  <div class="aws-note"><b>평가 범위</b><br>STEP 01 수동 배포 · STEP 02 GitHub Actions 자동 배포 · STEP 03 Cron 기반 데이터 동기화</div>
+  <div class="aws-start-grid"><div class="aws-panel"><span class="aws-number">{{ question_count }}</span><span>시나리오형 문항</span></div><div class="aws-panel"><span class="aws-number">8</span><span>통합 평가 영역</span></div><div class="aws-panel"><span class="aws-number">4지선다</span><span>문항 형식</span></div></div>
+  {% if error %}<p class="aws-error">{{ error }}</p>{% endif %}
+  <form class="aws-form" method="post" action="/aws-assessment/part2/start">
+    <label>이름<input name="name" value="{{ name or '' }}" required></label>
+    <label>이메일<input name="email" type="email" value="{{ email or '' }}" required></label>
+    <button class="aws-button" type="submit">Part 2 평가 시작</button>
+  </form>
+  <p class="aws-muted" style="margin-top:20px"><a class="aws-link" href="/aws-assessment/">기존 AWS 기초 평가로 이동</a> · <a class="aws-link" href="https://app.notion.com/p/python-ecr-ec2-eks-git-bedrock-42cddc34afe580df8a51cc63937cee7c" target="_blank" rel="noopener">Part 2 실습 원문 보기</a></p>
+</section>
+{% endblock %}

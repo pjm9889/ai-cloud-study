@@ -28,6 +28,10 @@ jobs:
           test -s checklist_routes.py
           test -s aws_assessment_routes.py
           test -s aws_assessment_questions.py
+          test -s aws_part2_assessment_routes.py
+          test -s aws_part2_questions.py
+          test -s understanding_assessment_routes.py
+          test -s understanding_assessment_questions.py
           test -s data/checklist_items.yaml
           test -s static/css/checklist.css
           test -s static/css/aws-assessment.css
@@ -51,7 +55,7 @@ jobs:
             -o HostKeyAlgorithms=+ssh-rsa \
             -o PubkeyAuthentication=no \
             -p "$GABIA_PORT" "$GABIA_USERNAME@$GABIA_HOST" \
-            "mkdir -p -- '$GABIA_TARGET_DIR' && cd '$GABIA_TARGET_DIR' && curl -fsSL 'https://github.com/pjm9889/ai-cloud-study/archive/refs/heads/main.zip' -o /tmp/ai-cloud-study-main.zip && python3 -c 'import os,pathlib,zipfile; p=\"/tmp/ai-cloud-study-main.zip\"; z=zipfile.ZipFile(p); prefix=z.namelist()[0].split(\"/\",1)[0]+\"/\"; wanted=(\"main.py\",\"gpt_module.py\",\"aws_assessment_routes.py\",\"aws_assessment_questions.py\",\"aws_assessment/\",\"requirements.txt\",\"checklist_routes.py\",\"templates/home.html\",\"templates/checklist/\",\"templates/aws_assessment/\",\"static/css/checklist.css\",\"static/css/aws-assessment.css\",\"data/checklist_items.yaml\",\"lecture_materials/index.html\",\"lecture_materials/part-a.html\",\"lecture_materials/part-b.html\",\"lecture_materials/job-search.html\",\"lecture_materials/B1/\",\"lecture_materials/B2/\",\"lecture_materials/B3/\",\"lecture_materials/B4/\"); [pathlib.Path(w).unlink() for w in (\"lecture_materials/B1\",\"lecture_materials/B2\",\"lecture_materials/B3\",\"lecture_materials/B4\") if pathlib.Path(w).is_file()]; [(pathlib.Path(r:=n[len(prefix):]).parent.mkdir(parents=True,exist_ok=True), pathlib.Path(r).write_bytes(z.read(n))) for n in z.namelist() if n.startswith(prefix) and not n.endswith(\"/\") and any(n[len(prefix):]==w or n[len(prefix):].startswith(w) for w in wanted)]; z.close(); os.remove(p)'"
+            "mkdir -p -- '$GABIA_TARGET_DIR' && cd '$GABIA_TARGET_DIR' && curl -fsSL 'https://github.com/pjm9889/ai-cloud-study/archive/refs/heads/main.zip' -o /tmp/ai-cloud-study-main.zip && python3 -c 'import os,pathlib,zipfile; p=\"/tmp/ai-cloud-study-main.zip\"; z=zipfile.ZipFile(p); prefix=z.namelist()[0].split(\"/\",1)[0]+\"/\"; wanted=(\"main.py\",\"gpt_module.py\",\"aws_assessment_routes.py\",\"aws_assessment_questions.py\",\"aws_part2_assessment_routes.py\",\"aws_part2_questions.py\",\"understanding_assessment_routes.py\",\"understanding_assessment_questions.py\",\"aws_assessment/\",\"understanding/\",\"requirements.txt\",\"checklist_routes.py\",\"templates/home.html\",\"templates/checklist/\",\"templates/aws_assessment/\",\"templates/understanding/\",\"static/css/checklist.css\",\"static/css/aws-assessment.css\",\"data/checklist_items.yaml\",\"lecture_materials/index.html\",\"lecture_materials/part-a.html\",\"lecture_materials/part-b.html\",\"lecture_materials/job-search.html\",\"lecture_materials/B1/\",\"lecture_materials/B2/\",\"lecture_materials/B3/\",\"lecture_materials/B4/\"); [pathlib.Path(w).unlink() for w in (\"lecture_materials/B1\",\"lecture_materials/B2\",\"lecture_materials/B3\",\"lecture_materials/B4\") if pathlib.Path(w).is_file()]; [(pathlib.Path(r:=n[len(prefix):]).parent.mkdir(parents=True,exist_ok=True), pathlib.Path(r).write_bytes(z.read(n))) for n in z.namelist() if n.startswith(prefix) and not n.endswith(\"/\") and any(n[len(prefix):]==w or n[len(prefix):].startswith(w) for w in wanted)]; z.close(); os.remove(p)'"
       - name: Provision OpenAI key to Gabia environment
         shell: bash
         env:

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/aws-assessment.css?v=3">
+<section class="aws-shell">
+  <p class="aws-kicker">ASSESSMENT & SELF DIAGNOSIS</p>
+  <h1>이해도 평가<br>&amp; 자가진단</h1>
+  <p class="aws-lead">강의와 실습을 시작하기 전에 핵심 개념을 확인하고, 제출 후 개인 리포트에서 보완 학습 방향을 확인하세요.</p>
+  <div class="aws-start-grid">
+    {% for key, item in assessments.items() %}
+    <a class="aws-panel aws-assessment-card" href="/understanding/{{ key }}/"><span class="aws-number">0{{ loop.index }}</span><h2>{{ item.title }}</h2><p>{{ item.description }}</p><strong>평가 시작 →</strong></a>
+    {% endfor %}
+    <a class="aws-panel aws-assessment-card" href="/checklist/"><span class="aws-number">03</span><h2>자가진단 체크리스트</h2><p>학습 그룹과 진행 상태를 직접 점검합니다.</p><strong>자가진단 시작 →</strong></a>
+  </div>
+  <div class="aws-note"><b>응시 결과</b><br>이름과 이메일을 입력한 뒤 평가를 제출하면 본인 리포트에서 점수·영역별 결과·문항 해설을 확인할 수 있습니다. 관리자는 별도 관리자 화면에서 전체 결과를 확인합니다.</div>
+  <p class="aws-muted"><a class="aws-link" href="/aws-assessment/">기존 AWS 인프라 이해도 평가</a> · <a class="aws-link" href="/aws-assessment/part2/">AWS Part 2 배포·운영 평가</a></p>
+</section>
+{% endblock %}

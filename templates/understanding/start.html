@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<link rel="stylesheet" href="/static/css/aws-assessment.css?v=3">
+<section class="aws-shell aws-narrow">
+  <p class="aws-kicker">UNDERSTANDING ASSESSMENT</p>
+  <h1>{{ assessment.title }}</h1>
+  <p class="aws-lead">{{ assessment.description }}</p>
+  <div class="aws-start-grid"><div class="aws-panel"><span class="aws-number">{{ question_count }}</span><span>4지선다 문항</span></div><div class="aws-panel"><span class="aws-number">AI</span><span>개인 리포트</span></div></div>
+  <div class="aws-note"><b>진행 안내</b><br>문항을 모두 답한 뒤 제출하면 정답·해설과 영역별 보완 방향을 확인할 수 있습니다.</div>
+  {% if error %}<p class="aws-error">{{ error }}</p>{% endif %}
+  <form class="aws-form" method="post" action="/understanding/{{ key }}/start"><label>이름<input name="name" value="{{ name or '' }}" required></label><label>이메일<input name="email" type="email" value="{{ email or '' }}" required></label><button class="aws-button" type="submit">평가 시작하기</button></form>
+  <p class="aws-muted" style="margin-top:20px"><a class="aws-link" href="/understanding/">평가 목록으로</a></p>
+</section>
+{% endblock %}

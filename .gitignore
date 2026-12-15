@@ -16,3 +16,5 @@ public/
 data/checklist.db
 data/.checklist_secret
 data/aws_assessment.db
+data/aws_part2_assessment.db
+data/understanding_assessments.db
