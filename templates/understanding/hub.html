@@ -7,7 +7,7 @@
   <p class="aws-lead">강의와 실습을 시작하기 전에 핵심 개념을 확인하고, 제출 후 개인 리포트에서 보완 학습 방향을 확인하세요.</p>
   <div class="aws-start-grid">
     {% for key, item in assessments.items() %}
-    <a class="aws-panel aws-assessment-card" href="/understanding/{{ key }}"><span class="aws-number">0{{ loop.index }}</span><h2>{{ item.title }}</h2><p>{{ item.description }}</p><strong>평가 시작 →</strong></a>
+    <a class="aws-panel aws-assessment-card" href="/understanding/{{ key }}"><span class="aws-number">0{{ loop.index }}</span><h2>{{ item.title }}</h2><p>{{ item.description }}</p><strong>{{ item.questions|length }}문항 · 평가 시작 →</strong></a>
     {% endfor %}
     <a class="aws-panel aws-assessment-card" href="/checklist/"><span class="aws-number">03</span><h2>자가진단 체크리스트</h2><p>학습 그룹과 진행 상태를 직접 점검합니다.</p><strong>자가진단 시작 →</strong></a>
   </div>

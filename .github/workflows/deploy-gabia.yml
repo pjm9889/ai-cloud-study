@@ -113,47 +113,10 @@ jobs:
             -o HostKeyAlgorithms=+ssh-rsa \
             -o PubkeyAuthentication=no \
             -p "$GABIA_PORT" "$GABIA_USERNAME@$GABIA_HOST" \
-            "cd '$GABIA_TARGET_DIR'; export ADMIN_PASSWORD='$ADMIN_PASSWORD'; if [ -f .env ]; then while IFS= read -r envline; do case \"\$envline\" in CHECKLIST_COOKIE_SECURE=*|CHECKLIST_SECRET=*) export \"\$envline\";; esac; done < .env; fi; export CHECKLIST_COOKIE_SECURE=\"\${CHECKLIST_COOKIE_SECURE:-1}\"; test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/checklist/)\" = 200 && test \"\$(curl -fsS http://127.0.0.1:8080/checklist/ | grep -c 'GPT 없이')\" -ge 1 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/checklist/admin/login)\" = 200 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/static/css/checklist.css)\" = 200 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)\" = 200 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/guide)\" = 200 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/a1-m1)\" = 200 && test -f data/checklist.db && python3 -c 'import sqlite3; c=sqlite3.connect(\"data/checklist.db\"); ok=c.execute(\"SELECT 1 FROM ck_users WHERE name=?\", (\"test\",)).fetchone() is not None; print(\"test user present:\", ok); assert ok; c.close()' && python3 -c 'import os; print(\"ADMIN_PASSWORD set:\", bool(os.getenv(\"ADMIN_PASSWORD\"))); print(\"CHECKLIST_COOKIE_SECURE:\", os.getenv(\"CHECKLIST_COOKIE_SECURE\", \"<unset>\")); print(\"CHECKLIST_SECRET set:\", bool(os.getenv(\"CHECKLIST_SECRET\")))' || (echo '--- remote directory ---'; pwd; find data -maxdepth 1 -type f -printf '%f\\n' 2>/dev/null || true; echo '--- processes ---'; ps -ef | grep -E 'python|uvicorn' | grep -v grep || true; echo '--- app.log ---'; tail -80 app.log 2>/dev/null || true; exit 1)"
+            "cd '$GABIA_TARGET_DIR'; export ADMIN_PASSWORD='$ADMIN_PASSWORD'; if [ -f .env ]; then while IFS= read -r envline; do case \"\$envline\" in CHECKLIST_COOKIE_SECURE=*|CHECKLIST_SECRET=*) export \"\$envline\";; esac; done < .env; fi; export CHECKLIST_COOKIE_SECURE=\"\${CHECKLIST_COOKIE_SECURE:-1}\"; test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/checklist/)\" = 200 && test \"\$(curl -fsS http://127.0.0.1:8080/checklist/ | grep -c 'GPT 없이')\" -ge 1 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/checklist/admin/login)\" = 200 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/static/css/checklist.css)\" = 200 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)\" = 200 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/guide)\" = 200 && test \"\$(curl -fsS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/a1-m1)\" = 200 && test -f data/checklist.db && python3 -c 'import sqlite3; c=sqlite3.connect(\"data/checklist.db\"); ok=c.execute(\"SELECT 1 FROM ck_users WHERE name=?\", (\"test\",)).fetchone() is not None; print(\"test user present:\", ok); assert ok; c.close()' && python3 -c 'import os; print(\"ADMIN_PASSWORD set:\", bool(os.getenv(\"ADMIN_PASSWORD\"))); print(\"CHECKLIST_COOKIE_SECURE:\", os.getenv(\"CHECKLIST_COOKIE_SECURE\", \"<unset>\")); print(\"CHECKLIST_SECRET set:\", bool(os.getenv(\"CHECKLIST_SECRET\")))' || (echo 'Remote health check failed'; exit 1)"
           test "$(curl -fsS -o /dev/null -w '%{http_code}' https://bssbu.co.kr/aws-assessment/)" = 200
 
-      - name: Collect Gabia diagnostics
-        if: always()
-        shell: bash
-        env:
-          SSHPASS: ${{ secrets.GABIA_PASSWORD }}
-          GABIA_HOST: ${{ secrets.GABIA_HOST }}
-          GABIA_USERNAME: ${{ secrets.GABIA_USERNAME }}
-          GABIA_PORT: ${{ secrets.GABIA_PORT || 22 }}
-          GABIA_TARGET_DIR: ${{ secrets.GABIA_TARGET_DIR || '.' }}
-        run: |
-          set +e
-          sshpass -e ssh \
-            -o StrictHostKeyChecking=no \
-            -o HostKeyAlgorithms=+ssh-rsa \
-            -o PubkeyAuthentication=no \
-            -p "$GABIA_PORT" "$GABIA_USERNAME@$GABIA_HOST" \
-            "cd '$GABIA_TARGET_DIR'; echo '--- directory ---'; pwd; ls -la; echo '--- app markers ---'; grep -n 'FastAPI\|프로젝트 허브' app.py; echo '--- processes ---'; ps -ef | grep -E 'python|uvicorn' | grep -v grep; echo '--- local guide ---'; curl -i http://127.0.0.1:8080/guide; echo '--- app.log ---'; tail -100 app.log" > gabia-diagnostic.txt 2>&1
-          cat gabia-diagnostic.txt
-
-      - name: Upload Gabia diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: gabia-diagnostic
-          path: gabia-diagnostic.txt
-
-      - name: Publish diagnostic snapshot
-        if: always()
-        shell: bash
-        run: |
-          set +e
-          cp gabia-diagnostic.txt "$RUNNER_TEMP/gabia-diagnostic.txt"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch --orphan gabia-diagnostic
-          git rm -rf . >/dev/null 2>&1 || true
-          cp "$RUNNER_TEMP/gabia-diagnostic.txt" gabia-diagnostic.txt
-          git add gabia-diagnostic.txt
-          git commit -m "Record Gabia deployment diagnostic" >/dev/null 2>&1 || true
-          git push origin HEAD:gabia-diagnostic --force
+          for subject in network-linux kubernetes; do
+            curl -fsS "https://bssbu.co.kr/understanding/$subject" | grep -F '영역별 6문항' >/dev/null
+          done
 

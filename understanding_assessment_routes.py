@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import csv
 import hashlib
 import hmac
@@ -17,7 +18,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from understanding_assessment_questions import ASSESSMENT_DEFINITIONS
+from understanding_assessment_questions import ASSESSMENT_DEFINITIONS, LEGACY_DEFINITIONS
 from gpt_module import GPTModule
 
 BASE = Path(__file__).resolve().parent
@@ -59,6 +60,8 @@ def init_db():
             ai_report TEXT,
             created_at TEXT NOT NULL
         )""")
+        if "version" not in {row[1] for row in connection.execute("PRAGMA table_info(attempts)")}:
+            connection.execute("ALTER TABLE attempts ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
 
 
 init_db()
@@ -68,7 +71,9 @@ def now():
     return datetime.now(KST).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def definition(key):
+def definition(key, attempt=None):
+    if attempt and attempt["version"] == 1:
+        return LEGACY_DEFINITIONS.get(key)
     return ASSESSMENT_DEFINITIONS.get(key)
 
 
@@ -111,27 +116,32 @@ def area_scores(questions, answers):
     return result
 
 
-def fallback_report(title, score, areas):
-    weakest = sorted(areas.items(), key=lambda pair: pair[1]["percent"])
-    focus = [f"{name} ({data['percent']}%)" for name, data in weakest[:3]]
-    if score >= 85:
-        level = f"{title}의 핵심 구조를 안정적으로 이해하고 있습니다"
-        next_step = ["실제 구성 파일과 장애 상황을 연결하는 실습으로 확장해 보세요."]
-    elif score >= 65:
-        level = "기본 개념은 있으나 구성과 운영 상황에서 복습이 필요합니다"
-        next_step = ["점수가 낮은 영역의 용어와 통신 흐름을 작은 실습으로 다시 확인하세요."]
-    else:
-        level = "기초 개념을 순서대로 다시 정리할 필요가 있습니다"
-        next_step = ["네트워크 경로·실행 단위·권한·상태 저장 순서로 기초를 복습하세요."]
-    return json.dumps({"level": level, "summary": f"{score}% 정답률입니다. 우선 보완할 영역은 {', '.join(focus)}입니다.", "focus": focus, "next_step": next_step}, ensure_ascii=False)
-
-
 async def make_report(defn, score, areas, answers):
-    if not gpt.available:
-        return fallback_report(defn["title"], score, areas)
-    questions = defn["questions"]
-    wrong = [question["text"] for question in questions if answers.get(str(question["id"])) != question["answer"]]
-    return await gpt.assessment_consult(score, areas, wrong)
+    wrong = [q for q in defn["questions"] if answers[str(q["id"])] != q["answer"]]
+    focus = [area for area in sorted(areas, key=lambda a: areas[a]["percent"]) if areas[area]["percent"] < 100]
+    steps = []
+    for area in focus:
+        q = next(item for item in wrong if item["area"] == area)
+        steps.append(f'{area} · {q["id"]}번 {q["title"]} 문제에서 내 선택과 정답의 차이를 설명해 보세요.')
+    result = {
+        "level": f'{len(defn["questions"]) - len(wrong)}/{len(defn["questions"])}문항 정답',
+        "summary": f"먼저 {focus[0]} 영역의 오답을 복습하세요." if focus else "모든 영역에서 전 문항을 맞혔습니다.",
+        "focus": focus,
+        "next_step": steps or ["실습 환경에서 조건을 하나 바꾸고 결과가 어떻게 달라지는지 확인해 보세요."],
+    }
+    if gpt.available and wrong:
+        prompt = json.dumps({"과목": defn["title"], "점수": score, "영역": areas,
+                             "오답 주제": [q["title"] for q in wrong]}, ensure_ascii=False)
+        try:
+            advice = await asyncio.wait_for(asyncio.to_thread(
+                asyncio.run, gpt._text_request(
+                    "주니어 학습자에게 오답 주제 하나를 연습하는 구체적인 실습과 확인 기준을 한국어 두 문장으로 제안하세요. 점수나 숙련도를 추측하지 마세요.",
+                    prompt, 350)), timeout=10)
+            if advice:
+                result["advice"] = advice
+        except (RuntimeError, OSError, ValueError, IndexError, TypeError, AttributeError):
+            pass  # Scores and review remain available without the external service.
+    return json.dumps(result, ensure_ascii=False)
 
 
 @router.get("")
@@ -162,7 +172,7 @@ async def assessment_start_post(request: Request, key: str):
         return page(request, "start.html", key=key, assessment=defn, question_count=len(defn["questions"]), error="이름과 올바른 이메일 주소를 입력해 주세요.", name=name, email=email)
     token = secrets.token_urlsafe(24)
     with db() as connection:
-        connection.execute("INSERT INTO attempts(assessment_key,token,name,email,answers_json,score,area_json,ai_report,created_at) VALUES(?,?,?,?,?,?,?,?,?)", (key, token, name, email, "{}", 0, "{}", "{}", now()))
+        connection.execute("INSERT INTO attempts(assessment_key,token,name,email,answers_json,score,area_json,ai_report,created_at,version) VALUES(?,?,?,?,?,?,?,?,?,2)", (key, token, name, email, "{}", 0, "{}", "{}", now()))
     response = RedirectResponse(f"{P}/{key}/quiz", status_code=303)
     set_cookie(response, key, token)
     return response
@@ -170,55 +180,70 @@ async def assessment_start_post(request: Request, key: str):
 
 @router.get("/{key}/quiz")
 def quiz(request: Request, key: str):
-    defn = definition(key)
     attempt = get_attempt(request.cookies.get(cookie_name(key)))
+    defn = definition(key, attempt)
     if not defn:
         return Response("평가를 찾을 수 없습니다.", status_code=404)
-    if not attempt:
+    if not attempt or attempt["assessment_key"] != key:
         return RedirectResponse(f"{P}/{key}", status_code=303)
+    if attempt["answers_json"] != "{}":
+        return RedirectResponse(f"{P}/{key}/report/{attempt['token']}", status_code=303)
     return page(request, "quiz.html", key=key, assessment=defn, questions=defn["questions"], name=attempt["name"], question_count=len(defn["questions"]))
 
 
 @router.post("/{key}/submit")
 async def submit(request: Request, key: str):
-    defn = definition(key)
     token = request.cookies.get(cookie_name(key))
     attempt = get_attempt(token)
+    defn = definition(key, attempt)
     if not defn:
         return Response("평가를 찾을 수 없습니다.", status_code=404)
     if not attempt or attempt["assessment_key"] != key:
         return RedirectResponse(f"{P}/{key}", status_code=303)
     form = await request.form()
+    if attempt["answers_json"] != "{}":
+        return RedirectResponse(f"{P}/{key}/report/{token}", status_code=303)
     answers = {}
     for question in defn["questions"]:
         raw = form.get(f"q_{question['id']}")
-        if raw is not None and str(raw).isdigit() and 0 <= int(raw) < len(question["choices"]):
+        if raw in ("0", "1", "2", "3"):
             answers[str(question["id"])] = int(raw)
+    if len(answers) != len(defn["questions"]):
+        return Response("모든 문항에 답한 뒤 제출해 주세요.", status_code=422)
     correct = sum(answers.get(str(question["id"])) == question["answer"] for question in defn["questions"])
     score = round(correct / len(defn["questions"]) * 100)
     areas = area_scores(defn["questions"], answers)
     report = await make_report(defn, score, areas, answers)
     with db() as connection:
-        connection.execute("UPDATE attempts SET answers_json=?,score=?,area_json=?,ai_report=? WHERE token=?", (json.dumps(answers), score, json.dumps(areas, ensure_ascii=False), report, token))
+        connection.execute("UPDATE attempts SET answers_json=?,score=?,area_json=?,ai_report=? WHERE token=? AND answers_json='{}'", (json.dumps(answers), score, json.dumps(areas, ensure_ascii=False), report, token))
     return RedirectResponse(f"{P}/{key}/report/{token}", status_code=303)
 
 
+@router.get("/{key}/report/{token}/download")
 @router.get("/{key}/report/{token}")
 def report(request: Request, key: str, token: str):
-    defn = definition(key)
     attempt = get_attempt(token)
+    defn = definition(key, attempt)
     if not defn or not attempt or attempt["assessment_key"] != key:
         return Response("리포트를 찾을 수 없습니다.", status_code=404)
     if request.cookies.get(cookie_name(key)) != token and not is_admin(request):
         return Response("접근 권한이 없습니다.", status_code=403)
     answers = safe_json(attempt["answers_json"], {})
+    if not answers:
+        return Response("아직 제출하지 않았습니다.", status_code=409)
     areas = area_scores(defn["questions"], answers)
     review = []
     for question in defn["questions"]:
         selected = answers.get(str(question["id"]))
         review.append({**question, "is_correct": selected == question["answer"], "selected_text": question["choices"][selected] if isinstance(selected, int) and 0 <= selected < len(question["choices"]) else "응답하지 않음", "answer_text": question["choices"][question["answer"]]})
     ranked_areas = sorted(areas.items(), key=lambda pair: pair[1]["percent"], reverse=True)
-    return page(request, "report.html", key=key, assessment=defn, attempt=attempt, areas=areas, ranked_areas=ranked_areas, review=review, ai=safe_json(attempt["ai_report"], {}), admin_view=is_admin(request), question_count=len(defn["questions"]))
+    download = request.url.path.endswith("/download")
+    css = (BASE / "static/css/aws-assessment.css").read_text(encoding="utf-8") if download else None
+    response = page(request, "report.html", download_css=css, key=key, assessment=defn, attempt=attempt, areas=areas, ranked_areas=ranked_areas, review=review, ai=safe_json(attempt["ai_report"], {}), admin_view=is_admin(request), question_count=len(defn["questions"]))
+    response.headers["Cache-Control"] = "private, no-store"
+    if download:
+        response.headers["Content-Disposition"] = f'attachment; filename="{key}-report.html"'
+    return response
 
 
 @router.get("/admin/login")
@@ -250,7 +275,7 @@ def admin(request: Request):
     if not is_admin(request):
         return RedirectResponse(f"{P}/admin/login", status_code=303)
     with db() as connection:
-        rows = connection.execute("SELECT id,assessment_key,name,email,score,created_at,token FROM attempts ORDER BY id DESC").fetchall()
+        rows = connection.execute("SELECT id,assessment_key,name,email,score,created_at,token,version FROM attempts WHERE answers_json!='{}' ORDER BY id DESC").fetchall()
     return page(request, "admin.html", rows=rows, assessments=ASSESSMENT_DEFINITIONS)
 
 
@@ -259,10 +284,10 @@ def export_csv(request: Request):
     if not is_admin(request):
         return RedirectResponse(f"{P}/admin/login", status_code=303)
     with db() as connection:
-        rows = connection.execute("SELECT id,assessment_key,name,email,score,area_json,created_at FROM attempts ORDER BY id DESC").fetchall()
+        rows = connection.execute("SELECT id,assessment_key,name,email,score,area_json,created_at,version FROM attempts WHERE answers_json!='{}' ORDER BY id DESC").fetchall()
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["ID", "평가", "이름", "이메일", "점수", "영역별 결과", "응시 시각"])
+    writer.writerow(["ID", "평가", "이름", "이메일", "점수", "영역별 결과", "응시 시각", "시험 버전"])
     for row in rows:
         writer.writerow(list(row))
     return Response("\ufeff" + output.getvalue(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": "attachment; filename=understanding-assessment-results.csv"})

@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
 <link rel="stylesheet" href="/static/css/aws-assessment.css?v=3">
-<section class="aws-shell"><div class="aws-quiz-head"><div><p class="aws-kicker">UNDERSTANDING ASSESSMENT</p><h1>{{ name }}님의 {{ assessment.short_title }} 평가</h1></div><span class="aws-count">{{ question_count }}문항</span></div><form method="post" action="/understanding/{{ key }}/submit">{% for q in questions %}<article class="aws-question"><div class="aws-qmeta">문제 {{ q.id }} · {{ q.area }}</div><h2>{{ q.title }} — {{ q.text }}</h2><div class="aws-choices">{% for choice in q.choices %}<label><input type="radio" name="q_{{ q.id }}" value="{{ loop.index0 }}" required><span>{{ "ABCD"[loop.index0] }}</span>{{ choice }}</label>{% endfor %}</div></article>{% endfor %}<button class="aws-button aws-submit" type="submit">제출하고 리포트 보기</button></form></section>
+<section class="aws-shell"><div class="aws-quiz-head"><div><p class="aws-kicker">UNDERSTANDING ASSESSMENT</p><h1>{{ name }}님의 {{ assessment.short_title }} 평가</h1></div><span class="aws-count">{{ question_count }}문항</span></div><p aria-live="polite" id="answered">0 / {{ question_count }}문항 선택</p><form method="post" action="/understanding/{{ key }}/submit">{% for q in questions %}<article class="aws-question"><div class="aws-qmeta">문제 {{ q.id }} · {{ q.area }}</div><h2>{{ q.text }}</h2>{% if q.exhibit %}<pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#eff5fc;color:#153456;padding:1rem;border-radius:10px">{{ q.exhibit }}</pre>{% endif %}<div class="aws-choices">{% for choice in q.choices %}<label><input type="radio" name="q_{{ q.id }}" value="{{ loop.index0 }}" required><span>{{ "ABCD"[loop.index0] }}</span>{{ choice }}</label>{% endfor %}</div></article>{% endfor %}<button class="aws-button aws-submit" type="submit">제출하고 리포트 보기</button></form>
+<script>
+const progressLabel = document.getElementById('answered');
+const quizForm = progressLabel.nextElementSibling;
+function updateProgress() {
+  progressLabel.textContent = quizForm.querySelectorAll('input:checked').length + ' / {{ question_count }}문항 선택';
+}
+quizForm.addEventListener('change', updateProgress);
+window.addEventListener('pageshow', updateProgress);
+</script></section>
 {% endblock %}
