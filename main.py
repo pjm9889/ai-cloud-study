@@ -113,6 +113,11 @@ async def home(request: Request):
 @app.get('/guide/')
 async def guide(request: Request):
     return templates.TemplateResponse(request=request, name='guide.html', context={'site': site, 'page_title': '프로젝트가이드'})
+@app.get('/guide/2')
+@app.get('/guide/2/')
+async def second_project(request: Request):
+    return templates.TemplateResponse(request=request, name='project-2.html', context={'site': site, 'page_title': '2차 세미 프로젝트 지침서'})
+
 @app.get('/guide.html')
 async def guide_html():
     from fastapi.responses import RedirectResponse
