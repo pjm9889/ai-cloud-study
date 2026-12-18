@@ -17,6 +17,18 @@
 .guide2 aside, .guide2 details { margin: 16px 0; padding: 17px 22px; border-radius: 12px; background: #f5f6fa; }
 .guide2 aside p { display: inline; }
 .guide2 aside:last-of-type { background: #f6f2ff; }
+.guide2 .completion-note {
+  display: flex;
+  align-items: flex-start;
+  gap: .65em;
+  margin: 0 0 24px;
+  padding: 1.25em 1em;
+  background: #faf3db;
+  color: #24272e;
+  font-size: clamp(1rem, 1.8vw, 1.18rem);
+  line-height: 1.6;
+}
+.guide2 .completion-note p { margin: 0; }
 .guide2 summary { font-weight: 700; color: #4b308a; cursor: pointer; }
 .guide2 img { display: block; width: 100%; height: auto; margin: 20px auto; border: 1px solid #dde5ef; border-radius: 10px; cursor: zoom-in; }
 .guide2 .highlight { background: #ffe6f2; }
